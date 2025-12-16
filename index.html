@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>YouTube Video Stats Comparison</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { background: #f4f6fb; }
+.thumbnail-card {
+  border: 1px solid #ddd;
+  padding: 10px;
+  margin-bottom: 10px;
+  background: #fff;
+  border-radius: 6px;
+}
+.selected-video {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+</style>
+</head>
+
+<body>
+<div class="container mt-4">
+<h2 class="text-center mb-4">📊 YouTube Video Stats Comparison</h2>
+
+<div class="row">
+  <div class="col-md-3">
+    <input id="searchTerm" class="form-control mb-2"
+      value="Never Gonna Give You Up">
+
+    <button class="btn btn-primary w-100 mb-3" onclick="searchVideos()">Search</button>
+    <div id="searchResults"></div>
+    <button class="btn btn-danger w-100 mt-3" onclick="clearSelection()">Clear</button>
+  </div>
+
+  <div class="col-md-9">
+    <h5>Selected Videos</h5>
+    <div id="selectedVideos"></div>
+
+    <button class="btn btn-success w-100 my-3" onclick="compareStats()">Compare</button>
+
+    <canvas id="viewsChart"></canvas>
+    <canvas id="likesChart" class="mt-4"></canvas>
+    <canvas id="commentsChart" class="mt-4"></canvas>
+  </div>
+</div>
+</div>
+
+<script>
+let selectedVideos = [];
+let charts = {};
+
+// -------- SEARCH --------
+async function searchVideos() {
+  const q = document.getElementById("searchTerm").value;
+  const res = await fetch(`http://localhost:3000/api/search?q=${q}`);
+  const data = await res.json();
+
+  const div = document.getElementById("searchResults");
+  div.innerHTML = "";
+
+  data.items.forEach(v => {
+    div.innerHTML += `
+      <div class="thumbnail-card">
+        <img src="${v.snippet.thumbnails.medium.url}" width="100%">
+        <p>${v.snippet.title}</p>
+        <button class="btn btn-outline-primary w-100"
+          onclick="selectVideo('${v.id.videoId}','${v.snippet.title}','${v.snippet.thumbnails.medium.url}')">
+          Select
+        </button>
+      </div>`;
+  });
+}
+
+// -------- SELECT --------
+function selectVideo(id, title, thumb) {
+  if (selectedVideos.some(v => v.id === id)) return;
+  selectedVideos.push({ id, title, thumb });
+  renderSelected();
+}
+
+// -------- RENDER --------
+function renderSelected() {
+  const div = document.getElementById("selectedVideos");
+  div.innerHTML = "";
+  selectedVideos.forEach((v, i) => {
+    div.innerHTML += `
+      <div class="selected-video mb-2">
+        <img src="${v.thumb}" width="120">
+        <span>Video ${i+1}: ${v.title}</span>
+      </div>`;
+  });
+}
+
+function clearSelection() {
+  selectedVideos = [];
+  renderSelected();
+}
+
+// -------- COMPARE --------
+async function compareStats() {
+  const labels=[], views=[], likes=[], comments[];
+
+  for (let i=0;i<selectedVideos.length;i++) {
+    const res = await fetch(`http://localhost:3000/api/stats?id=${selectedVideos[i].id}`);
+    const data = await res.json();
+    const s = data.items[0].statistics;
+
+    labels.push("Video "+(i+1));
+    views.push(+s.viewCount||0);
+    likes.push(+s.likeCount||0);
+    comments.push(+s.commentCount||0);
+  }
+
+  draw("viewsChart","Views",labels,views);
+  draw("likesChart","Likes",labels,likes);
+  draw("commentsChart","Comments",labels,comments);
+}
+
+function draw(id,label,labels,data){
+  if(charts[id]) charts[id].destroy();
+  charts[id]=new Chart(document.getElementById(id),{
+    type:"bar",
+    data:{labels,datasets:[{label,data}]}
+  });
+}
+</script>
+</body>
+</html>
